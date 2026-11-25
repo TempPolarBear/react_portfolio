@@ -20,6 +20,7 @@ function Certification() {
     { src: "/assets/img/certificate/Diploma_bachelor's.webp" },
     { src: "/assets/img/certificate/IT_skills_test.webp" },
     { src: "/assets/img/certificate/IT_English.webp" },
+    { src: "/assets/img/certificate/JavaScript_Fundamentals.webp" },
   ];
 
   return (
@@ -83,6 +84,17 @@ function Certification() {
                 <p className="small mb-2">Certificate in IT English.</p>
                 <a className="m-2" href="/assets/img/certificate/IT_English.webp" onClick={(e) => { e.preventDefault(); setLightboxIndex(4); }}>
                   <img width="200" height="200" className="img-fluid thumb rounded" src="/assets/img/certificate/IT_English.webp" alt="IT English" loading="lazy" />
+                </a>
+              </div>
+            </SwiperSlide>
+
+            {/* JavaScript Fundamentals Certificate */}
+            <SwiperSlide>
+              <div className="text-center">
+                <h4 className="p-0 m-2">JavaScript Fundamentals Certificate</h4>
+                <p className="small mb-2">Certificate in JavaScript programming.</p>
+                <a className="m-2" href="/assets/img/certificate/JavaScript_Fundamentals.webp" onClick={(e) => { e.preventDefault(); setLightboxIndex(5); }}>
+                  <img width="200" height="200" className="img-fluid thumb rounded" src="/assets/img/certificate/JavaScript_Fundamentals.webp" alt="JavaScript Fundamentals" loading="lazy" />
                 </a>
               </div>
             </SwiperSlide>
