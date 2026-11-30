@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react"
-import type { FormEvent } from "react"
-import { http } from "@/services/http";
+
+import { useState, type FormEvent } from "react"
+import { http } from "@/services/http"
 
 type Location = {
   name: string
-  country?: string
+  country: string
   latitude: number
   longitude: number
 }
@@ -39,92 +39,75 @@ function getWeather(code: number, isDay: boolean): WeatherInfo {
 }
 
 function Weather() {
-  const GEOCODING_API = "https://geocoding-api.open-meteo.com"
+  const CITY_API = "https://geocoding-api.open-meteo.com"
   const WEATHER_API = "https://api.open-meteo.com"
-  const CURRENT_WEATHER_FIELDS = "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
   const [city, setCity] = useState("")
+  const [, setLocation] = useState<Location | null>(null)
   const [weather, setWeather] = useState<WeatherData | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState("")
-  const requestRef = useRef<AbortController | null>(null)
-  const requestIdRef = useRef(0)
-
-  useEffect(() => () => {
-    requestIdRef.current += 1
-    requestRef.current?.abort()
-    requestRef.current = null
-  }, [])
-
-  const searchWeather = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const query = city.trim()
-    const requestId = ++requestIdRef.current
-
-    requestRef.current?.abort()
-    requestRef.current = null
-
-    if (!query) {
-      setLoading(false)
-      setWeather(null)
-      setError("Enter a city name.")
-      return
-    }
-
-    const controller = new AbortController()
-    requestRef.current = controller
-    const isCurrentRequest = () =>
-      requestId === requestIdRef.current && !controller.signal.aborted
-
-    setLoading(true)
-    setError("")
-    setWeather(null)
-
-    try {
-      // Find city coordinates
-      const geoResponse = await http(
-        `${GEOCODING_API}/v1/search?name=${encodeURIComponent(query)}&count=1&language=en&format=json`,
-        { signal: controller.signal }
-      )
-      if (!geoResponse.ok) throw new Error("Location request failed")
-
-      const geoData: { results?: Location[] } = await geoResponse.json()
-      if (!isCurrentRequest()) return
-
-      const location = geoData.results?.[0]
-      if (!location) {
-        setError("City not found.")
-        return
-      }
-
-      // Get current weather
-      
-      const response = await http(
-        `${WEATHER_API}/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current=${CURRENT_WEATHER_FIELDS}`,
-        { signal: controller.signal }
-      )
-      if (!response.ok) throw new Error("Weather request failed")
-
-      const data: { current?: CurrentWeather } = await response.json()
-      if (!isCurrentRequest()) return
-
-      if (!data.current) throw new Error("Weather data missing")
-
-      setWeather({
-        location: [location.name, location.country].filter(Boolean).join(", "),
-        current: data.current
-      })
-    } catch {
-      if (isCurrentRequest()) setError("Unable to load weather.")
-    } finally {
-      if (isCurrentRequest()) {
-        setLoading(false)
-        if (requestRef.current === controller) requestRef.current = null
-      }
-    }
-  }
+  const [error, setError] = useState(false)
 
   const current = weather?.current
   const info = current ? getWeather(current.weather_code, current.is_day === 1) : null
+
+    const handleWeather = async (location: Location) => {
+      await http.get(`${WEATHER_API}/v1/forecast`, {
+        searchParams: {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          current: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
+        }
+      })
+      .then(async response => {
+        const data = (await response.json<{ current: CurrentWeather }>()).current
+        const weather: WeatherData = {
+          location: `${location.name}, ${location.country}`,
+          current: data
+        }
+        setWeather(weather)
+      }).catch(() => {
+        setError(true)
+        throw new Error("Request failed")
+      })
+    }
+
+    const handleLocation = async () => {
+      setLoading(true)
+      setError(false)
+      setLocation(null)
+      setWeather(null)
+
+      try {
+        await http.get(`${CITY_API}/v1/search`, { searchParams: { name: city } })
+      .then(async response => {
+        const data = (await response.json<{ results: Location[] }>()).results
+        const location: Location = {
+          name: data[0].name,
+          country: data[0].country,
+          latitude: data[0].latitude,
+          longitude: data[0].longitude
+        }
+        setLocation(location)
+        await handleWeather(location)
+      }).catch(() => {
+        setError(true)
+        throw new Error("Request failed")
+      }).finally(() => {
+        setLoading(false)
+      })
+    } catch {
+      setError(true)
+      setLoading(false)
+      setLocation(null)
+      setWeather(null)
+    }
+  }
+
+  const searchWeather = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!city.trim()) return
+    handleLocation()
+  }
 
   return (
     <article className="card utility-card">
@@ -149,7 +132,7 @@ function Weather() {
 
         {/* Loading and errors */}
         {loading && <p className="text-center text-body-secondary small" role="status">Loading weather...</p>}
-        {error && <p className="text-danger text-center small" role="alert">{error}</p>}
+        {error && <p className="text-danger text-center small" role="alert">Could not load weather. Check the city name and try again.</p>}
 
         {/* Weather result */}
         {weather && current && info && (
@@ -163,9 +146,9 @@ function Weather() {
             <p className="fw-semibold mb-3">{info.description}</p>
 
             <dl className="utility-details mb-0">
-              <div className="d-flex justify-content-between flex-wrap flex-sm-nowrap"><dt><i className="fa-solid fa-temperature-half me-2"></i>Feels like</dt><dd className="text-start text-sm-end">{current.apparent_temperature}°C</dd></div>
-              <div className="d-flex justify-content-between flex-wrap flex-sm-nowrap"><dt><i className="fa-solid fa-droplet me-2"></i>Humidity</dt><dd className="text-start text-sm-end">{current.relative_humidity_2m}%</dd></div>
-              <div className="d-flex justify-content-between flex-wrap flex-sm-nowrap"><dt><i className="fa-solid fa-wind me-2"></i>Wind</dt><dd className="text-start text-sm-end">{current.wind_speed_10m} km/h</dd></div>
+              <div><dt><i className="fa-solid fa-temperature-half me-2"></i>Feels like</dt><dd>{current.apparent_temperature}°C</dd></div>
+              <div><dt><i className="fa-solid fa-droplet me-2"></i>Humidity</dt><dd>{current.relative_humidity_2m}%</dd></div>
+              <div><dt><i className="fa-solid fa-wind me-2"></i>Wind</dt><dd>{current.wind_speed_10m} km/h</dd></div>
             </dl>
           </div>
         )}
